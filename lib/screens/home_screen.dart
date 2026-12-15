@@ -11,6 +11,7 @@ import '../data/scan_repository.dart';
 import '../models/scan_record.dart';
 import '../services/detector_service.dart';
 import '../services/image_storage_service.dart';
+import 'realtime_screen.dart';
 import 'result_screen.dart';
 
 /// Màn hình Trang chủ: chọn chụp ảnh, chọn từ thư viện hoặc quét thời gian thực.
@@ -27,7 +28,7 @@ class HomeScreen extends StatefulWidget {
   final Future<void> Function(BuildContext context, ScanRecord scan)?
       onReportWrong;
 
-  /// Callback mở màn hình Quét thời gian thực (sẽ nối ở Bước 7).
+  /// Callback mở màn hình Quét thời gian thực (tùy chọn ghi đè khi test).
   final VoidCallback? onOpenRealtime;
 
   final ImagePicker? imagePicker;
@@ -189,15 +190,20 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _handleRealtimePressed() {
+  Future<void> _handleRealtimePressed() async {
     if (widget.onOpenRealtime != null) {
       widget.onOpenRealtime!();
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Quét thời gian thực sẽ được tích hợp ở Bước 7 sau khi có model.',
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RealtimeScreen(
+          detector: widget.detector,
+          diseaseRepository: widget.diseaseRepository,
+          scanRepository: widget.scanRepository,
+          imageStorageService: widget.imageStorageService,
+          onScanSaved: widget.onScanSaved,
+          onReportWrong: widget.onReportWrong,
         ),
       ),
     );

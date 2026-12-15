@@ -294,9 +294,103 @@ class TfliteDetector implements DetectorService {
       throw StateError(errMsg);
     }
 
-    final inferenceMs = response['inferenceMs'] as int;
+    final result = _parseWorkerDetectionResponse(response);
     final coordLog = response['coordStats'] as String;
     final hasOutOfRangeCoords = response['hasOutOfRangeCoords'] as bool? ?? false;
+
+    debugPrint('[TFLITE] File: ${imageFile.path} | inference=${result.inferenceMs}ms');
+    debugPrint('[TFLITE] Coords: $coordLog');
+    if (hasOutOfRangeCoords) {
+      debugPrint(
+        '[TFLITE WARNING] Tọa độ đầu ra nằm ngoài khoảng '
+        '${OutputCoordStats.expectedMinCoord}..${OutputCoordStats.expectedMaxCoord}: $coordLog',
+      );
+    }
+    final topCount = math.min(3, result.detections.length);
+    if (topCount == 0) {
+      debugPrint('[TFLITE] Top detections: 0 (không có hộp >= ${AppConstants.confidenceThreshold})');
+    } else {
+      for (var i = 0; i < topCount; i++) {
+        final d = result.detections[i];
+        debugPrint(
+          '[TFLITE] Top ${i + 1}: ${d.displayName} '
+          '(${d.disease?.labelEn ?? "class=${d.classIndex}"}) '
+          'conf=${(d.confidence * 100).toStringAsFixed(1)}% '
+          'bbox=[x=${d.x.toStringAsFixed(3)}, y=${d.y.toStringAsFixed(3)}, '
+          'w=${d.w.toStringAsFixed(3)}, h=${d.h.toStringAsFixed(3)}]',
+        );
+      }
+    }
+
+    return result;
+  }
+
+  @override
+  Future<DetectionResult> detectFrame(
+    CameraImage image, {
+    int sensorOrientation = 0,
+  }) async {
+    if (!_initialized) {
+      await initialize();
+    }
+
+    if (image.planes.length < 2) {
+      throw FormatException(
+        'Khung hình camera không đủ plane YUV420 (${image.planes.length} plane).',
+      );
+    }
+
+    final yPlane = image.planes[0];
+    final uPlane = image.planes[1];
+    final hasThirdPlane = image.planes.length >= 3;
+    final vPlane = hasThirdPlane ? image.planes[2] : uPlane;
+
+    final response = await _sendWorkerRequest({
+      'cmd': 'detectYuv420',
+      'width': image.width,
+      'height': image.height,
+      'sensorOrientation': sensorOrientation,
+      'yBytes': TransferableTypedData.fromList([yPlane.bytes]),
+      'uBytes': TransferableTypedData.fromList([uPlane.bytes]),
+      'vBytes': hasThirdPlane
+          ? TransferableTypedData.fromList([vPlane.bytes])
+          : null,
+      'yRowStride': yPlane.bytesPerRow,
+      'yPixelStride': yPlane.bytesPerPixel ?? 1,
+      'uRowStride': uPlane.bytesPerRow,
+      'uPixelStride': uPlane.bytesPerPixel ?? 1,
+      'vRowStride': vPlane.bytesPerRow,
+      'vPixelStride': vPlane.bytesPerPixel ?? 1,
+      'isInterleavedUvTwoPlane': !hasThirdPlane,
+      'confidenceThreshold': AppConstants.confidenceThreshold,
+      'iouThreshold': AppConstants.nmsIouThreshold,
+      'classAgnosticIouThreshold': AppConstants.classAgnosticNmsIouThreshold,
+    });
+
+    if (response['ok'] != true) {
+      final errType = response['errorType'] as String? ?? 'Error';
+      final errMsg = response['error'] as String? ?? 'Lỗi không xác định';
+      if (errType == 'FormatException') {
+        throw FormatException(errMsg);
+      }
+      throw StateError(errMsg);
+    }
+
+    final hasOutOfRangeCoords = response['hasOutOfRangeCoords'] as bool? ?? false;
+    if (hasOutOfRangeCoords) {
+      debugPrint(
+        '[TFLITE WARNING] Tọa độ khung realtime ngoài khoảng '
+        '${OutputCoordStats.expectedMinCoord}..${OutputCoordStats.expectedMaxCoord}: '
+        '${response['coordStats']}',
+      );
+    }
+
+    return _parseWorkerDetectionResponse(response);
+  }
+
+  /// Ánh xạ dữ liệu phát hiện thô từ worker isolate thành [DetectionResult] gắn thông tin bệnh.
+  DetectionResult _parseWorkerDetectionResponse(Map<String, dynamic> response) {
+    final inferenceMs = response['inferenceMs'] as int;
     final rawList = (response['detections'] as List<dynamic>)
         .cast<Map<String, dynamic>>();
 
@@ -315,44 +409,9 @@ class TfliteDetector implements DetectorService {
       );
     }).toList();
 
-    debugPrint('[TFLITE] File: ${imageFile.path} | inference=${inferenceMs}ms');
-    debugPrint('[TFLITE] Coords: $coordLog');
-    if (hasOutOfRangeCoords) {
-      debugPrint(
-        '[TFLITE WARNING] Tọa độ đầu ra nằm ngoài khoảng '
-        '${OutputCoordStats.expectedMinCoord}..${OutputCoordStats.expectedMaxCoord}: $coordLog',
-      );
-    }
-    final topCount = math.min(3, detections.length);
-    if (topCount == 0) {
-      debugPrint('[TFLITE] Top detections: 0 (không có hộp >= ${AppConstants.confidenceThreshold})');
-    } else {
-      for (var i = 0; i < topCount; i++) {
-        final d = detections[i];
-        debugPrint(
-          '[TFLITE] Top ${i + 1}: ${d.displayName} '
-          '(${d.disease?.labelEn ?? "class=${d.classIndex}"}) '
-          'conf=${(d.confidence * 100).toStringAsFixed(1)}% '
-          'bbox=[x=${d.x.toStringAsFixed(3)}, y=${d.y.toStringAsFixed(3)}, '
-          'w=${d.w.toStringAsFixed(3)}, h=${d.h.toStringAsFixed(3)}]',
-        );
-      }
-    }
-
     return DetectionResult(
       detections: detections,
       inferenceMs: inferenceMs,
-    );
-  }
-
-  @override
-  Future<DetectionResult> detectFrame(
-    CameraImage image, {
-    int sensorOrientation = 0,
-  }) {
-    // Màn Thời gian thực sẽ được triển khai ở Bước 7.
-    throw UnimplementedError(
-      'detectFrame chưa được bật ở Bước 6 (sẽ triển khai ở Bước 7).',
     );
   }
 
@@ -460,6 +519,165 @@ class TfliteDetector implements DetectorService {
       meta: LetterboxMeta(
         originalWidth: origW,
         originalHeight: origH,
+        inputSize: inputSize,
+        scale: scale,
+        padLeft: padLeft,
+        padTop: padTop,
+      ),
+    );
+  }
+
+  /// Tiền xử lý khung hình YUV420 từ camera trực tiếp: chuyển YUV420 -> RGB (BT.601),
+  /// xoay theo [sensorOrientation] (0, 90, 180, 270 độ theo chiều kim đồng hồ),
+  /// letterbox về [inputSize]x[inputSize] (đệm 114) và xếp theo NCHW `[1, 3, 640, 640]`.
+  ///
+  /// Có thể truyền [reuseBuffer] để tái sử dụng bộ nhớ giữa các khung hình trong worker isolate.
+  static PreprocessedInput preprocessYuv420({
+    required Uint8List yBytes,
+    required Uint8List uBytes,
+    required Uint8List vBytes,
+    required int width,
+    required int height,
+    required int yRowStride,
+    required int uRowStride,
+    required int vRowStride,
+    int yPixelStride = 1,
+    int uPixelStride = 1,
+    int vPixelStride = 1,
+    int uOffset = 0,
+    int vOffset = 0,
+    int sensorOrientation = 0,
+    int inputSize = AppConstants.modelInputSize,
+    int padValue = AppConstants.letterboxPadValue,
+    Float32List? reuseBuffer,
+  }) {
+    if (width <= 0 || height <= 0) {
+      throw const FormatException('Kích thước khung hình YUV420 không hợp lệ');
+    }
+    if (yBytes.isEmpty || uBytes.isEmpty || vBytes.isEmpty) {
+      throw const FormatException('Dữ liệu plane YUV420 bị rỗng');
+    }
+
+    final normalizedRotation = ((sensorOrientation % 360) + 360) % 360;
+    final isQuarterTurn = normalizedRotation == 90 || normalizedRotation == 270;
+    final rotW = isQuarterTurn ? height : width;
+    final rotH = isQuarterTurn ? width : height;
+
+    final scale = math.min(inputSize / rotW, inputSize / rotH);
+    final newW = math.max(1, (rotW * scale).round());
+    final newH = math.max(1, (rotH * scale).round());
+    final padLeft = (inputSize - newW) ~/ 2;
+    final padTop = (inputSize - newH) ~/ 2;
+
+    final planeSize = inputSize * inputSize;
+    final requiredLen = 3 * planeSize;
+    final tensor = (reuseBuffer != null && reuseBuffer.length == requiredLen)
+        ? reuseBuffer
+        : Float32List(requiredLen);
+
+    final padNorm = padValue / 255.0;
+    tensor.fillRange(0, requiredLen, padNorm);
+
+    // Ánh xạ sẵn tọa độ đầu ra trong vùng ảnh letterbox về tọa độ ảnh đã xoay.
+    final oxLookup = Int32List(newW);
+    for (var dx = 0; dx < newW; dx++) {
+      var ox = ((dx + 0.5) / scale).floor();
+      if (ox < 0) {
+        ox = 0;
+      } else if (ox >= rotW) {
+        ox = rotW - 1;
+      }
+      oxLookup[dx] = ox;
+    }
+
+    final oyLookup = Int32List(newH);
+    for (var dy = 0; dy < newH; dy++) {
+      var oy = ((dy + 0.5) / scale).floor();
+      if (oy < 0) {
+        oy = 0;
+      } else if (oy >= rotH) {
+        oy = rotH - 1;
+      }
+      oyLookup[dy] = oy;
+    }
+
+    final yMaxIdx = yBytes.length - 1;
+    final uMaxIdx = uBytes.length - 1;
+    final vMaxIdx = vBytes.length - 1;
+    const inv255 = 1.0 / 255.0;
+
+    for (var dy = 0; dy < newH; dy++) {
+      final oy = oyLookup[dy];
+      final dstRowOffset = (dy + padTop) * inputSize + padLeft;
+
+      for (var dx = 0; dx < newW; dx++) {
+        final ox = oxLookup[dx];
+
+        // Đổi ngược từ tọa độ ảnh hiển thị (ox, oy) về tọa độ cảm biến gốc (sx, sy).
+        final int sx;
+        final int sy;
+        switch (normalizedRotation) {
+          case 90:
+            sx = oy;
+            sy = height - 1 - ox;
+          case 180:
+            sx = width - 1 - ox;
+            sy = height - 1 - oy;
+          case 270:
+            sx = width - 1 - oy;
+            sy = ox;
+          default:
+            sx = ox;
+            sy = oy;
+        }
+
+        var yIdx = sy * yRowStride + sx * yPixelStride;
+        if (yIdx > yMaxIdx) yIdx = yMaxIdx;
+
+        final uvX = sx >> 1;
+        final uvY = sy >> 1;
+        var uIdx = uOffset + uvY * uRowStride + uvX * uPixelStride;
+        if (uIdx > uMaxIdx) uIdx = uMaxIdx;
+        var vIdx = vOffset + uvY * vRowStride + uvX * vPixelStride;
+        if (vIdx > vMaxIdx) vIdx = vMaxIdx;
+
+        final yVal = yBytes[yIdx];
+        final uVal = uBytes[uIdx] - 128;
+        final vVal = vBytes[vIdx] - 128;
+
+        // Quy đổi YUV -> RGB chuẩn BT.601 (tối ưu số nguyên).
+        var r = yVal + ((1436 * vVal) >> 10);
+        var g = yVal - ((352 * uVal + 731 * vVal) >> 10);
+        var b = yVal + ((1815 * uVal) >> 10);
+
+        if (r < 0) {
+          r = 0;
+        } else if (r > 255) {
+          r = 255;
+        }
+        if (g < 0) {
+          g = 0;
+        } else if (g > 255) {
+          g = 255;
+        }
+        if (b < 0) {
+          b = 0;
+        } else if (b > 255) {
+          b = 255;
+        }
+
+        final dstIdx = dstRowOffset + dx;
+        tensor[dstIdx] = r * inv255;
+        tensor[planeSize + dstIdx] = g * inv255;
+        tensor[2 * planeSize + dstIdx] = b * inv255;
+      }
+    }
+
+    return PreprocessedInput(
+      tensor: tensor,
+      meta: LetterboxMeta(
+        originalWidth: rotW,
+        originalHeight: rotH,
         inputSize: inputSize,
         scale: scale,
         padLeft: padLeft,
@@ -694,6 +912,59 @@ void _tfliteWorkerEntryPoint(SendPort mainSendPort) {
   mainSendPort.send(workerReceivePort.sendPort);
 
   Interpreter? interpreter;
+  Float32List? reusableInputBuffer;
+
+  /// Chạy suy luận trên tensor đầu vào đã tiền xử lý và gửi kết quả về main isolate.
+  void runInferenceAndReply({
+    required Interpreter activeInterpreter,
+    required int? reqId,
+    required PreprocessedInput preprocessed,
+    required double confThreshold,
+    required double iouThreshold,
+    required double classAgnosticIouThreshold,
+  }) {
+    final inTensor = activeInterpreter.getInputTensor(0);
+    final outTensor = activeInterpreter.getOutputTensor(0);
+
+    // Chép trực tiếp buffer Float32 NCHW vào bộ nhớ tensor đầu vào.
+    inTensor.data = preprocessed.tensor.buffer.asUint8List();
+
+    final stopwatch = Stopwatch()..start();
+    activeInterpreter.invoke();
+    stopwatch.stop();
+
+    // Sao chép byte đầu ra để đảm bảo căn lề 4-byte cho Float32List.
+    final outBytes = Uint8List.fromList(outTensor.data);
+    final outFloat32 = outBytes.buffer.asFloat32List();
+
+    final decoded = TfliteDetector.decodeOutputTensor(
+      outFloat32,
+      meta: preprocessed.meta,
+      confidenceThreshold: confThreshold,
+      iouThreshold: iouThreshold,
+      classAgnosticIouThreshold: classAgnosticIouThreshold,
+    );
+
+    mainSendPort.send({
+      'id': reqId,
+      'ok': true,
+      'inferenceMs': stopwatch.elapsedMilliseconds,
+      'coordStats': decoded.stats.toString(),
+      'hasOutOfRangeCoords': decoded.stats.hasOutOfRangeCoords,
+      'detections': decoded.detections
+          .map(
+            (d) => {
+              'classIndex': d.classIndex,
+              'confidence': d.confidence,
+              'x': d.x,
+              'y': d.y,
+              'w': d.w,
+              'h': d.h,
+            },
+          )
+          .toList(),
+    });
+  }
 
   workerReceivePort.listen((dynamic message) {
     if (message is! Map<String, dynamic>) return;
@@ -707,6 +978,9 @@ void _tfliteWorkerEntryPoint(SendPort mainSendPort) {
 
         final options = InterpreterOptions()..threads = 4;
         interpreter = Interpreter.fromBuffer(modelBytes, options: options);
+        reusableInputBuffer = Float32List(
+          3 * AppConstants.modelInputSize * AppConstants.modelInputSize,
+        );
 
         final inTensor = interpreter!.getInputTensor(0);
         final outTensor = interpreter!.getOutputTensor(0);
@@ -742,51 +1016,78 @@ void _tfliteWorkerEntryPoint(SendPort mainSendPort) {
         }
 
         final preprocessed = TfliteDetector.preprocessImage(decodedImage);
-
-        final inTensor = activeInterpreter.getInputTensor(0);
-        final outTensor = activeInterpreter.getOutputTensor(0);
-
-        // Chép trực tiếp buffer Float32 NCHW vào bộ nhớ tensor đầu vào.
-        inTensor.data = preprocessed.tensor.buffer.asUint8List();
-
-        final stopwatch = Stopwatch()..start();
-        activeInterpreter.invoke();
-        stopwatch.stop();
-
-        // Sao chép byte đầu ra để đảm bảo căn lề 4-byte cho Float32List.
-        final outBytes = Uint8List.fromList(outTensor.data);
-        final outFloat32 = outBytes.buffer.asFloat32List();
-
-        final decoded = TfliteDetector.decodeOutputTensor(
-          outFloat32,
-          meta: preprocessed.meta,
-          confidenceThreshold: confThreshold,
+        runInferenceAndReply(
+          activeInterpreter: activeInterpreter,
+          reqId: reqId,
+          preprocessed: preprocessed,
+          confThreshold: confThreshold,
           iouThreshold: iouThreshold,
           classAgnosticIouThreshold: classAgnosticIouThreshold,
         );
+      } else if (cmd == 'detectYuv420') {
+        final activeInterpreter = interpreter;
+        if (activeInterpreter == null) {
+          throw StateError('Interpreter chưa được khởi tạo trong worker.');
+        }
 
-        mainSendPort.send({
-          'id': reqId,
-          'ok': true,
-          'inferenceMs': stopwatch.elapsedMilliseconds,
-          'coordStats': decoded.stats.toString(),
-          'hasOutOfRangeCoords': decoded.stats.hasOutOfRangeCoords,
-          'detections': decoded.detections
-              .map(
-                (d) => {
-                  'classIndex': d.classIndex,
-                  'confidence': d.confidence,
-                  'x': d.x,
-                  'y': d.y,
-                  'w': d.w,
-                  'h': d.h,
-                },
-              )
-              .toList(),
-        });
+        final yBytes = (message['yBytes'] as TransferableTypedData)
+            .materialize()
+            .asUint8List();
+        final uBytes = (message['uBytes'] as TransferableTypedData)
+            .materialize()
+            .asUint8List();
+        final vTransferable = message['vBytes'] as TransferableTypedData?;
+        final isInterleavedTwoPlane =
+            message['isInterleavedUvTwoPlane'] as bool? ?? false;
+        final vBytes = vTransferable != null
+            ? vTransferable.materialize().asUint8List()
+            : uBytes;
+
+        final width = message['width'] as int;
+        final height = message['height'] as int;
+        final sensorOrientation = message['sensorOrientation'] as int? ?? 0;
+        final yRowStride = message['yRowStride'] as int;
+        final yPixelStride = message['yPixelStride'] as int? ?? 1;
+        final uRowStride = message['uRowStride'] as int;
+        final uPixelStride = message['uPixelStride'] as int? ?? 1;
+        final vRowStride = message['vRowStride'] as int;
+        final vPixelStride = message['vPixelStride'] as int? ?? 1;
+        final confThreshold = (message['confidenceThreshold'] as num).toDouble();
+        final iouThreshold = (message['iouThreshold'] as num).toDouble();
+        final classAgnosticIouThreshold =
+            (message['classAgnosticIouThreshold'] as num?)?.toDouble() ??
+            AppConstants.classAgnosticNmsIouThreshold;
+
+        final preprocessed = TfliteDetector.preprocessYuv420(
+          yBytes: yBytes,
+          uBytes: uBytes,
+          vBytes: vBytes,
+          width: width,
+          height: height,
+          yRowStride: yRowStride,
+          yPixelStride: yPixelStride,
+          uRowStride: uRowStride,
+          uPixelStride: isInterleavedTwoPlane ? 2 : uPixelStride,
+          vRowStride: vRowStride,
+          vPixelStride: isInterleavedTwoPlane ? 2 : vPixelStride,
+          uOffset: 0,
+          vOffset: isInterleavedTwoPlane ? 1 : 0,
+          sensorOrientation: sensorOrientation,
+          reuseBuffer: reusableInputBuffer,
+        );
+
+        runInferenceAndReply(
+          activeInterpreter: activeInterpreter,
+          reqId: reqId,
+          preprocessed: preprocessed,
+          confThreshold: confThreshold,
+          iouThreshold: iouThreshold,
+          classAgnosticIouThreshold: classAgnosticIouThreshold,
+        );
       } else if (cmd == 'dispose') {
         interpreter?.close();
         interpreter = null;
+        reusableInputBuffer = null;
         mainSendPort.send({'id': reqId, 'ok': true});
         workerReceivePort.close();
       }

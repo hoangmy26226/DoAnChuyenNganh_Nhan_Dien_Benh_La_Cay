@@ -11,9 +11,14 @@ class BboxPainter extends CustomPainter {
   /// Chỉ số khung đang được người dùng chọn để làm nổi bật (tùy chọn).
   final int? selectedIndex;
 
+  /// Vùng hiển thị nhìn thấy được (theo hệ tọa độ của canvas), dùng khi preview bị crop `BoxFit.cover`
+  /// để giữ nhãn nằm gọn trong màn hình.
+  final Rect? visibleBounds;
+
   const BboxPainter({
     required this.detections,
     this.selectedIndex,
+    this.visibleBounds,
   });
 
   @override
@@ -61,6 +66,8 @@ class BboxPainter extends CustomPainter {
     Detection det,
     Color color,
   ) {
+    final bounds = visibleBounds ?? (Offset.zero & canvasSize);
+    final maxLabelWidth = (bounds.width - 8).clamp(40.0, canvasSize.width);
     final labelText = '${det.displayName} ${det.confidencePercent}%';
     final textPainter = TextPainter(
       text: TextSpan(
@@ -74,23 +81,24 @@ class BboxPainter extends CustomPainter {
       textDirection: TextDirection.ltr,
       maxLines: 1,
       ellipsis: '...',
-    )..layout(maxWidth: (canvasSize.width - 8).clamp(40.0, canvasSize.width));
+    )..layout(maxWidth: maxLabelWidth);
 
     const paddingH = 6.0;
     const paddingV = 3.0;
     final tagWidth = textPainter.width + paddingH * 2;
     final tagHeight = textPainter.height + paddingV * 2;
 
-    // Ưu tiên đặt nhãn ngay phía trên khung; nếu sát mép trên thì đẩy xuống trong khung.
+    // Ưu tiên đặt nhãn ngay phía trên khung; nếu sát mép trên vùng nhìn thấy thì đẩy xuống trong khung.
+    final minTop = bounds.top;
+    final maxTop = (bounds.bottom - tagHeight).clamp(minTop, bounds.bottom);
     final preferredTop = boxRect.top - tagHeight - 2;
-    final tagTop = preferredTop >= 0
-        ? preferredTop
-        : boxRect.top.clamp(0.0, (canvasSize.height - tagHeight).clamp(0.0, canvasSize.height));
+    final tagTop = preferredTop >= minTop
+        ? preferredTop.clamp(minTop, maxTop)
+        : boxRect.top.clamp(minTop, maxTop);
 
-    final tagLeft = boxRect.left.clamp(
-      0.0,
-      (canvasSize.width - tagWidth).clamp(0.0, canvasSize.width),
-    );
+    final minLeft = bounds.left;
+    final maxLeft = (bounds.right - tagWidth).clamp(minLeft, bounds.right);
+    final tagLeft = boxRect.left.clamp(minLeft, maxLeft);
 
     final bgRect = RRect.fromRectAndRadius(
       Rect.fromLTWH(tagLeft, tagTop, tagWidth, tagHeight),
@@ -110,6 +118,7 @@ class BboxPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant BboxPainter oldDelegate) {
     return oldDelegate.detections != detections ||
-        oldDelegate.selectedIndex != selectedIndex;
+        oldDelegate.selectedIndex != selectedIndex ||
+        oldDelegate.visibleBounds != visibleBounds;
   }
 }

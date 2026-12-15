@@ -177,4 +177,61 @@ void main() {
     expect(box.w, inInclusiveRange(0.0, 1.0));
     expect(box.h, inInclusiveRange(0.0, 1.0));
   });
+
+  test('Tiền xử lý YUV420: chuyển RGB, xoay sensorOrientation 90 độ và letterbox đệm 114', () {
+    // Khung cảm biến gốc ngang 4x2 (width=4, height=2):
+    // - Cột x=0..1, hàng y=0..1 (nửa trái): sáng trắng (Y=255, U=128, V=128 -> RGB 255,255,255)
+    // - Cột x=2..3, hàng y=0..1 (nửa phải): tối đen   (Y=0,   U=128, V=128 -> RGB 0,0,0)
+    // Khi xoay 90 độ theo chiều kim đồng hồ:
+    // - Kích thước hiển thị thành 2x4 (portrait): nửa TRÊN (oy=0..1) là trắng, nửa DƯỚI (oy=2..3) là đen.
+    const rawW = 4;
+    const rawH = 2;
+    final yBytes = Uint8List.fromList([
+      255, 255, 0, 0,
+      255, 255, 0, 0,
+    ]);
+    final uBytes = Uint8List.fromList([128, 128]);
+    final vBytes = Uint8List.fromList([128, 128]);
+
+    final pre = TfliteDetector.preprocessYuv420(
+      yBytes: yBytes,
+      uBytes: uBytes,
+      vBytes: vBytes,
+      width: rawW,
+      height: rawH,
+      yRowStride: rawW,
+      uRowStride: rawW ~/ 2,
+      vRowStride: rawW ~/ 2,
+      sensorOrientation: 90,
+      inputSize: 8,
+    );
+
+    // Sau xoay 90 độ: 2x4 -> scale = min(8/2, 8/4) = 2.0 -> newW=4, newH=8, padLeft=2, padTop=0.
+    expect(pre.meta.originalWidth, 2);
+    expect(pre.meta.originalHeight, 4);
+    expect(pre.meta.scale, closeTo(2.0, 1e-6));
+    expect(pre.meta.padLeft, 2);
+    expect(pre.meta.padTop, 0);
+
+    const plane = 8 * 8;
+    const expectedPad = AppConstants.letterboxPadValue / 255.0;
+
+    // Viền trái (x=0, y=2) phải là màu đệm 114/255.
+    const padIdx = 2 * 8 + 0;
+    expect(pre.tensor[0 * plane + padIdx], closeTo(expectedPad, 1e-5));
+    expect(pre.tensor[1 * plane + padIdx], closeTo(expectedPad, 1e-5));
+    expect(pre.tensor[2 * plane + padIdx], closeTo(expectedPad, 1e-5));
+
+    // Nửa trên vùng ảnh (x=3, y=1) phải là màu trắng (1.0).
+    const topIdx = 1 * 8 + 3;
+    expect(pre.tensor[0 * plane + topIdx], closeTo(1.0, 1e-4));
+    expect(pre.tensor[1 * plane + topIdx], closeTo(1.0, 1e-4));
+    expect(pre.tensor[2 * plane + topIdx], closeTo(1.0, 1e-4));
+
+    // Nửa dưới vùng ảnh (x=3, y=6) phải là màu đen (0.0).
+    const bottomIdx = 6 * 8 + 3;
+    expect(pre.tensor[0 * plane + bottomIdx], closeTo(0.0, 1e-4));
+    expect(pre.tensor[1 * plane + bottomIdx], closeTo(0.0, 1e-4));
+    expect(pre.tensor[2 * plane + bottomIdx], closeTo(0.0, 1e-4));
+  });
 }
