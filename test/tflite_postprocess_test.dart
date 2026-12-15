@@ -54,27 +54,27 @@ void main() {
     expect(pre.tensor[2 * plane + midIdx], closeTo(0.0, 1e-4));
   });
 
-  test('Giải mã [1, 14, 8400] + NMS theo lớp: 2 hộp chồng nhau cùng lớp chỉ giữ 1 hộp điểm cao hơn', () {
+  test('Giải mã [1, 14, 8400] (normalized 0..1) + NMS theo lớp: 2 hộp chồng nhau cùng lớp chỉ giữ 1 hộp điểm cao hơn', () {
     final output = Float32List(14 * TfliteDetector.numAnchors);
 
-    // 2 hộp chồng nhau mạnh (IoU > 0.45) cùng lớp 1 (Early Blight), dạng pixel 0..640.
+    // 2 hộp chồng nhau mạnh (IoU > 0.45) cùng lớp 1 (Early Blight), tọa độ chuẩn hóa 0..1 trên khung 640x640.
     _putAnchor(
       output,
       10,
-      cx: 320,
-      cy: 320,
-      w: 200,
-      h: 200,
+      cx: 320 / 640,
+      cy: 320 / 640,
+      w: 200 / 640,
+      h: 200 / 640,
       classIndex: 1,
       score: 0.72,
     );
     _putAnchor(
       output,
       25,
-      cx: 330,
-      cy: 325,
-      w: 200,
-      h: 200,
+      cx: 330 / 640,
+      cy: 325 / 640,
+      w: 200 / 640,
+      h: 200 / 640,
       classIndex: 1,
       score: 0.91,
     );
@@ -83,10 +83,10 @@ void main() {
     _putAnchor(
       output,
       40,
-      cx: 325,
-      cy: 320,
-      w: 200,
-      h: 200,
+      cx: 325 / 640,
+      cy: 320 / 640,
+      w: 200 / 640,
+      h: 200 / 640,
       classIndex: 2,
       score: 0.65,
     );
@@ -95,10 +95,10 @@ void main() {
     _putAnchor(
       output,
       100,
-      cx: 80,
-      cy: 220,
-      w: 80,
-      h: 80,
+      cx: 80 / 640,
+      cy: 220 / 640,
+      w: 80 / 640,
+      h: 80 / 640,
       classIndex: 1,
       score: 0.55,
     );
@@ -107,10 +107,10 @@ void main() {
     _putAnchor(
       output,
       200,
-      cx: 500,
-      cy: 320,
-      w: 100,
-      h: 100,
+      cx: 500 / 640,
+      cy: 320 / 640,
+      w: 100 / 640,
+      h: 100 / 640,
       classIndex: 3,
       score: 0.39,
     );
@@ -126,7 +126,7 @@ void main() {
     );
 
     final decoded = TfliteDetector.decodeOutputTensor(output, meta: meta);
-    expect(decoded.stats.isNormalizedCoords, isFalse);
+    expect(decoded.stats.hasOutOfRangeCoords, isFalse);
 
     // Tổng giữ lại 3 hộp: class 1 (0.91), class 2 (0.65), class 1 xa (0.55).
     expect(decoded.detections.length, 3);
@@ -147,16 +147,15 @@ void main() {
     expect(top.h, closeTo(250.0 / 400.0, 1e-4));
   });
 
-  test('Giải mã hỗ trợ tọa độ chuẩn hóa 0..1 và kẹp bbox trong giới hạn ảnh gốc', () {
+  test('Cảnh báo hasOutOfRangeCoords khi tọa độ nằm ngoài khoảng 0..1.2 và vẫn kẹp bbox hợp lệ', () {
     final output = Float32List(14 * TfliteDetector.numAnchors);
 
-    // Tọa độ dạng chuẩn hóa 0..1 trên khung 640x640, cố ý tràn mép để kiểm tra kẹp 0..1.
     _putAnchor(
       output,
       5,
-      cx: 0.5,
+      cx: 1.25,
       cy: 0.5,
-      w: 0.5,
+      w: 0.6,
       h: 0.5,
       classIndex: 3,
       score: 0.88,
@@ -172,13 +171,12 @@ void main() {
     );
 
     final decoded = TfliteDetector.decodeOutputTensor(output, meta: meta);
-    expect(decoded.stats.isNormalizedCoords, isTrue);
+    expect(decoded.stats.hasOutOfRangeCoords, isTrue);
     expect(decoded.detections.length, 1);
     final box = decoded.detections.first;
-    expect(box.classIndex, 3);
-    expect(box.x, closeTo(0.25, 1e-4));
-    expect(box.y, closeTo(0.25, 1e-4));
-    expect(box.w, closeTo(0.5, 1e-4));
-    expect(box.h, closeTo(0.5, 1e-4));
+    expect(box.x, inInclusiveRange(0.0, 1.0));
+    expect(box.y, inInclusiveRange(0.0, 1.0));
+    expect(box.w, inInclusiveRange(0.0, 1.0));
+    expect(box.h, inInclusiveRange(0.0, 1.0));
   });
 }

@@ -59,8 +59,12 @@ class PreprocessedInput {
   });
 }
 
-/// Thống kê khoảng giá trị tọa độ thô đầu ra để kiểm chứng pixel 0..640 hay chuẩn hóa 0..1.
+/// Thống kê khoảng giá trị tọa độ thô đầu ra (cố định `coordMode = normalized(0..1)`).
 class OutputCoordStats {
+  /// Khoảng hợp lệ kỳ vọng của tọa độ chuẩn hóa trước khi kẹp vào khung ảnh.
+  static const double expectedMinCoord = 0.0;
+  static const double expectedMaxCoord = 1.2;
+
   final double cxMin;
   final double cxMax;
   final double cyMin;
@@ -70,7 +74,6 @@ class OutputCoordStats {
   final double hMin;
   final double hMax;
   final double scoreMax;
-  final bool isNormalizedCoords;
 
   const OutputCoordStats({
     required this.cxMin,
@@ -82,8 +85,18 @@ class OutputCoordStats {
     required this.hMin,
     required this.hMax,
     required this.scoreMax,
-    required this.isNormalizedCoords,
   });
+
+  /// `true` nếu có giá trị `cx, cy, w, h` nằm ngoài khoảng `0..1.2`.
+  bool get hasOutOfRangeCoords =>
+      cxMin < expectedMinCoord ||
+      cyMin < expectedMinCoord ||
+      wMin < expectedMinCoord ||
+      hMin < expectedMinCoord ||
+      cxMax > expectedMaxCoord ||
+      cyMax > expectedMaxCoord ||
+      wMax > expectedMaxCoord ||
+      hMax > expectedMaxCoord;
 
   @override
   String toString() {
@@ -92,7 +105,7 @@ class OutputCoordStats {
         'w=[${wMin.toStringAsFixed(3)}..${wMax.toStringAsFixed(3)}], '
         'h=[${hMin.toStringAsFixed(3)}..${hMax.toStringAsFixed(3)}], '
         'maxScore=${scoreMax.toStringAsFixed(4)}, '
-        'coordMode=${isNormalizedCoords ? "normalized(0..1)" : "pixel(0..640)"}';
+        'coordMode=normalized(0..1)';
   }
 }
 
@@ -282,6 +295,7 @@ class TfliteDetector implements DetectorService {
 
     final inferenceMs = response['inferenceMs'] as int;
     final coordLog = response['coordStats'] as String;
+    final hasOutOfRangeCoords = response['hasOutOfRangeCoords'] as bool? ?? false;
     final rawList = (response['detections'] as List<dynamic>)
         .cast<Map<String, dynamic>>();
 
@@ -302,6 +316,12 @@ class TfliteDetector implements DetectorService {
 
     debugPrint('[TFLITE] File: ${imageFile.path} | inference=${inferenceMs}ms');
     debugPrint('[TFLITE] Coords: $coordLog');
+    if (hasOutOfRangeCoords) {
+      debugPrint(
+        '[TFLITE WARNING] Tọa độ đầu ra nằm ngoài khoảng '
+        '${OutputCoordStats.expectedMinCoord}..${OutputCoordStats.expectedMaxCoord}: $coordLog',
+      );
+    }
     final topCount = math.min(3, detections.length);
     if (topCount == 0) {
       debugPrint('[TFLITE] Top detections: 0 (không có hộp >= ${AppConstants.confidenceThreshold})');
@@ -491,13 +511,8 @@ class TfliteDetector implements DetectorService {
       if (h > hMax) hMax = h;
     }
 
-    // Xác định tọa độ là chuẩn hóa 0..1 hay pixel 0..640 từ khoảng giá trị thực tế.
-    final maxCoordVal = math.max(
-      math.max(cxMax.abs(), cyMax.abs()),
-      math.max(wMax.abs(), hMax.abs()),
-    );
-    final isNormalizedCoords = maxCoordVal <= 2.0;
-    final coordScale = isNormalizedCoords ? meta.inputSize.toDouble() : 1.0;
+    // Cố định coordMode = normalized(0..1) theo kết quả đo thực tế trên best.tflite.
+    final coordScale = meta.inputSize.toDouble();
 
     final candidatesByClass = <int, List<_BoxCandidate>>{};
 
@@ -587,7 +602,6 @@ class TfliteDetector implements DetectorService {
         hMin: hMin.isFinite ? hMin : 0,
         hMax: hMax.isFinite ? hMax : 0,
         scoreMax: globalScoreMax.isFinite ? globalScoreMax : 0,
-        isNormalizedCoords: isNormalizedCoords,
       ),
     );
   }
@@ -738,6 +752,7 @@ void _tfliteWorkerEntryPoint(SendPort mainSendPort) {
           'ok': true,
           'inferenceMs': stopwatch.elapsedMilliseconds,
           'coordStats': decoded.stats.toString(),
+          'hasOutOfRangeCoords': decoded.stats.hasOutOfRangeCoords,
           'detections': decoded.detections
               .map(
                 (d) => {
