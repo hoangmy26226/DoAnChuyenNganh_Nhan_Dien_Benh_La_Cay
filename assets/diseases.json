@@ -1,0 +1,102 @@
+[
+  {
+    "class_index": 0,
+    "label_en": "Bacterial Spot",
+    "name_vi": "Bệnh đốm vi khuẩn",
+    "plant": "Cà chua",
+    "is_healthy": 0,
+    "symptoms": "Đốm nhỏ, ướt, màu nâu đến đen trên lá, thường có quầng vàng; đốm có thể nối lại làm lá rách hoặc rụng.",
+    "treatment": "Ngắt bỏ và tiêu hủy lá bệnh nặng. Tránh tưới lên lá. Có thể dùng thuốc gốc đồng theo hướng dẫn trên nhãn; hỏi cán bộ khuyến nông địa phương để chọn thuốc phù hợp.",
+    "prevention": "Dùng hạt giống sạch bệnh, luân canh, giữ vườn thông thoáng, không thao tác khi lá còn ướt."
+  },
+  {
+    "class_index": 1,
+    "label_en": "Early Blight",
+    "name_vi": "Bệnh đốm vòng (úa sớm)",
+    "plant": "Cà chua",
+    "is_healthy": 0,
+    "symptoms": "Đốm nâu có các vòng đồng tâm như bia bắn, thường xuất hiện ở lá già phía dưới trước, xung quanh có quầng vàng.",
+    "treatment": "Cắt bỏ lá bệnh phía dưới, tránh để nước đọng trên lá. Có thể phun thuốc trị nấm theo khuyến cáo trên nhãn.",
+    "prevention": "Luân canh, bón phân cân đối, tưới gốc, dọn sạch tàn dư cây sau vụ."
+  },
+  {
+    "class_index": 2,
+    "label_en": "Healthy",
+    "name_vi": "Lá khỏe mạnh",
+    "plant": "Cà chua",
+    "is_healthy": 1,
+    "symptoms": "Lá xanh đều, không có đốm, không biến dạng.",
+    "treatment": "Không cần xử lý. Tiếp tục chăm sóc bình thường.",
+    "prevention": "Kiểm tra vườn định kỳ, giữ vườn thông thoáng, tưới và bón phân hợp lý."
+  },
+  {
+    "class_index": 3,
+    "label_en": "Late Blight",
+    "name_vi": "Bệnh mốc sương (sương mai)",
+    "plant": "Cà chua",
+    "is_healthy": 0,
+    "symptoms": "Vết úng nước màu xanh xám đến nâu trên lá, lan nhanh khi trời ẩm mát; mặt dưới lá có thể có lớp mốc trắng.",
+    "treatment": "Bệnh lây rất nhanh: nhổ bỏ và tiêu hủy cây bệnh nặng, không ủ làm phân. Liên hệ khuyến nông để chọn thuốc đặc trị phù hợp.",
+    "prevention": "Trồng thưa, thoát nước tốt, tránh tưới chiều tối, theo dõi kỹ khi thời tiết ẩm mát kéo dài."
+  },
+  {
+    "class_index": 4,
+    "label_en": "Leaf Miner",
+    "name_vi": "Sâu vẽ bùa",
+    "plant": "Cà chua",
+    "is_healthy": 0,
+    "symptoms": "Đường ngoằn ngoèo màu trắng bạc trên lá do ấu trùng đục ăn giữa hai lớp biểu bì.",
+    "treatment": "Ngắt bỏ lá bị hại nặng, có thể dùng bẫy dính vàng. Khi mật độ cao, hỏi cán bộ bảo vệ thực vật về thuốc phù hợp.",
+    "prevention": "Vệ sinh đồng ruộng, làm sạch cỏ dại, kiểm tra lá thường xuyên từ giai đoạn cây con."
+  },
+  {
+    "class_index": 5,
+    "label_en": "Leaf Mold",
+    "name_vi": "Bệnh mốc lá",
+    "plant": "Cà chua",
+    "is_healthy": 0,
+    "symptoms": "Mặt trên lá có đốm vàng nhạt; mặt dưới có lớp mốc màu xanh olive đến nâu. Hay gặp trong nhà lưới, môi trường ẩm.",
+    "treatment": "Giảm độ ẩm, tăng thông thoáng, tỉa bớt lá bệnh. Có thể dùng thuốc trị nấm theo khuyến cáo.",
+    "prevention": "Tránh trồng dày, tưới vào buổi sáng, giữ nhà lưới thoáng khí."
+  },
+  {
+    "class_index": 6,
+    "label_en": "Mosaic Virus",
+    "name_vi": "Bệnh khảm lá do virus",
+    "plant": "Cà chua",
+    "is_healthy": 0,
+    "symptoms": "Lá có các mảng xanh đậm xen xanh nhạt hoặc vàng như khảm, lá nhăn, biến dạng, cây còi cọc.",
+    "treatment": "Không có thuốc chữa virus. Nhổ bỏ cây bệnh, rửa tay và khử trùng dụng cụ sau khi thao tác.",
+    "prevention": "Dùng giống sạch bệnh hoặc kháng bệnh, khử trùng dụng cụ, hạn chế chạm vào cây khỏe sau khi chạm cây bệnh."
+  },
+  {
+    "class_index": 7,
+    "label_en": "Septoria",
+    "name_vi": "Bệnh đốm lá Septoria",
+    "plant": "Cà chua",
+    "is_healthy": 0,
+    "symptoms": "Nhiều đốm tròn nhỏ, tâm màu xám trắng, viền nâu sẫm, thường bắt đầu từ lá già phía dưới.",
+    "treatment": "Ngắt bỏ lá bệnh, tránh tưới lên lá. Có thể phun thuốc trị nấm theo khuyến cáo trên nhãn.",
+    "prevention": "Luân canh, dọn tàn dư cây bệnh, giữ lá khô ráo, cắt tỉa lá sát đất."
+  },
+  {
+    "class_index": 8,
+    "label_en": "Spider Mites",
+    "name_vi": "Nhện đỏ hại lá",
+    "plant": "Cà chua",
+    "is_healthy": 0,
+    "symptoms": "Lá có nhiều chấm li ti màu vàng, chuyển bạc, có thể thấy tơ mịn ở mặt dưới lá; thường nặng khi trời nóng khô.",
+    "treatment": "Rửa lá bằng tia nước, tỉa lá bị hại nặng. Khi mật độ cao, hỏi cán bộ bảo vệ thực vật về thuốc trừ nhện phù hợp.",
+    "prevention": "Giữ ẩm vườn hợp lý, kiểm tra mặt dưới lá thường xuyên, hạn chế bụi và cỏ dại."
+  },
+  {
+    "class_index": 9,
+    "label_en": "Yellow Leaf Curl Virus",
+    "name_vi": "Bệnh xoăn vàng lá do virus",
+    "plant": "Cà chua",
+    "is_healthy": 0,
+    "symptoms": "Lá non nhỏ, cuốn lên trên, vàng ở mép, cây lùn, ra hoa ít. Virus do bọ phấn trắng truyền.",
+    "treatment": "Không có thuốc chữa virus. Nhổ bỏ cây bệnh sớm, kiểm soát bọ phấn trắng bằng bẫy dính vàng hoặc thuốc theo khuyến cáo.",
+    "prevention": "Dùng giống kháng bệnh, che lưới chắn côn trùng cho vườn ươm, diệt cỏ dại là nơi trú của bọ phấn."
+  }
+]
