@@ -32,6 +32,9 @@ class HomeScreen extends StatefulWidget {
 
   final ImagePicker? imagePicker;
 
+  /// Thông báo lỗi/cảnh báo nạp model nếu có khi khởi động.
+  final String? startupWarning;
+
   const HomeScreen({
     super.key,
     required this.detector,
@@ -42,6 +45,7 @@ class HomeScreen extends StatefulWidget {
     this.onReportWrong,
     this.onOpenRealtime,
     this.imagePicker,
+    this.startupWarning,
   });
 
   @override
@@ -243,6 +247,39 @@ class _HomeScreenState extends State<HomeScreen> {
         ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            if (widget.startupWarning != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppConstants.errorColor.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppConstants.errorColor.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: AppConstants.errorColor,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        widget.startupWarning!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppConstants.errorColor,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(

@@ -17,6 +17,9 @@ class TomatoApp extends StatefulWidget {
   final ImageStorageService imageStorageService;
   final ExportService exportService;
 
+  /// Cảnh báo hiển thị trên Trang chủ nếu có lỗi nạp model khi khởi động.
+  final String? startupWarning;
+
   const TomatoApp({
     super.key,
     required this.detector,
@@ -24,6 +27,7 @@ class TomatoApp extends StatefulWidget {
     required this.scanRepository,
     required this.imageStorageService,
     required this.exportService,
+    this.startupWarning,
   });
 
   @override
@@ -61,6 +65,7 @@ class _TomatoAppState extends State<TomatoApp> {
               diseaseRepository: widget.diseaseRepository,
               scanRepository: widget.scanRepository,
               imageStorageService: widget.imageStorageService,
+              startupWarning: widget.startupWarning,
               onScanSaved: () {
                 setState(() {
                   _historyRefreshToken++;

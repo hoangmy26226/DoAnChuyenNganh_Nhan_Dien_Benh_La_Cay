@@ -72,7 +72,7 @@ flutter:
   assets:
     - assets/diseases.json
     - assets/labels.txt
-    # - assets/models/best.tflite # Sẽ bật ở Bước 6 sau khi có file model TFLite
+    - assets/models/best.tflite
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
