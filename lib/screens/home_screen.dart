@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/constants.dart';
+import '../data/disease_repository.dart';
 import '../data/scan_repository.dart';
 import '../models/scan_record.dart';
 import '../services/detector_service.dart';
@@ -15,13 +16,14 @@ import 'result_screen.dart';
 /// Màn hình Trang chủ: chọn chụp ảnh, chọn từ thư viện hoặc quét thời gian thực.
 class HomeScreen extends StatefulWidget {
   final DetectorService detector;
+  final DiseaseRepository? diseaseRepository;
   final ScanRepository scanRepository;
   final ImageStorageService imageStorageService;
 
   /// Callback thông báo sau khi đã lưu một lần quét mới vào SQLite.
   final VoidCallback? onScanSaved;
 
-  /// Callback mở màn hình Báo sai từ Kết quả (sẽ nối FeedbackScreen ở Bước 5).
+  /// Callback mở màn hình Báo sai từ Kết quả (hữu ích khi test).
   final Future<void> Function(BuildContext context, ScanRecord scan)?
       onReportWrong;
 
@@ -33,6 +35,7 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.detector,
+    this.diseaseRepository,
     required this.scanRepository,
     required this.imageStorageService,
     this.onScanSaved,
@@ -147,6 +150,8 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (_) => ResultScreen(
             scanRecord: savedScan,
             initialImageSize: stored!.size,
+            diseaseRepository: widget.diseaseRepository,
+            scanRepository: widget.scanRepository,
             onReportWrong: widget.onReportWrong,
           ),
         ),

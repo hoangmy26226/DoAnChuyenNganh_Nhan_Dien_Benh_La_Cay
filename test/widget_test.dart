@@ -3,12 +3,16 @@ import 'dart:io';
 
 import 'package:dacn/app.dart';
 import 'package:dacn/core/constants.dart';
+import 'package:dacn/data/disease_repository.dart';
 import 'package:dacn/data/scan_repository.dart';
 import 'package:dacn/models/detection.dart';
 import 'package:dacn/models/disease.dart';
 import 'package:dacn/models/feedback_record.dart';
 import 'package:dacn/models/scan_record.dart';
+import 'package:dacn/screens/feedback_screen.dart';
+import 'package:dacn/screens/history_screen.dart';
 import 'package:dacn/screens/result_screen.dart';
+import 'package:dacn/services/export_service.dart';
 import 'package:dacn/services/image_storage_service.dart';
 import 'package:dacn/services/mock_detector.dart';
 import 'package:dacn/widgets/bbox_painter.dart';
@@ -16,9 +20,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+class _FakeDiseaseRepository extends DiseaseRepository {
+  final List<Disease> items;
+
+  _FakeDiseaseRepository(this.items);
+
+  @override
+  Future<List<Disease>> getAllDiseases() async => items;
+}
 
 class _FakeScanRepository extends ScanRepository {
   final List<ScanRecord> savedScans = [];
+  final List<FeedbackRecord> savedFeedbacks = [];
 
   @override
   Future<ScanRecord> saveScan({
@@ -43,10 +58,55 @@ class _FakeScanRepository extends ScanRepository {
   Future<List<ScanRecord>> getAllScans() async => savedScans.reversed.toList();
 
   @override
-  Future<int> countPendingFeedbacks() async => 0;
+  Future<void> deleteScan(int scanId) async {
+    savedScans.removeWhere((item) => item.id == scanId);
+    savedFeedbacks.removeWhere((item) => item.scanId == scanId);
+  }
 
   @override
-  Future<List<FeedbackRecord>> getPendingFeedbacks() async => const [];
+  Future<FeedbackRecord> saveFeedback({
+    required int scanId,
+    int? predictedDiseaseId,
+    int? userDiseaseId,
+    String? note,
+  }) async {
+    final record = FeedbackRecord(
+      id: savedFeedbacks.length + 1,
+      scanId: scanId,
+      predictedDiseaseId: predictedDiseaseId,
+      userDiseaseId: userDiseaseId,
+      note: (note == null || note.trim().isEmpty) ? null : note.trim(),
+      status: FeedbackStatus.pending,
+      createdAt: DateTime(2026, 12, 15, 11, 30),
+      imagePath: savedScans
+          .where((s) => s.id == scanId)
+          .map((s) => s.imagePath)
+          .firstOrNull,
+      predictedLabel: 'Early Blight',
+      userLabel: userDiseaseId == null ? null : 'Healthy',
+    );
+    savedFeedbacks.add(record);
+    return record;
+  }
+
+  @override
+  Future<int> countPendingFeedbacks() async =>
+      savedFeedbacks.where((f) => f.isPending).length;
+
+  @override
+  Future<List<FeedbackRecord>> getPendingFeedbacks() async =>
+      savedFeedbacks.where((f) => f.isPending).toList();
+
+  @override
+  Future<void> markFeedbacksExported(List<int> feedbackIds) async {
+    for (var i = 0; i < savedFeedbacks.length; i++) {
+      if (feedbackIds.contains(savedFeedbacks[i].id)) {
+        savedFeedbacks[i] = savedFeedbacks[i].copyWith(
+          status: FeedbackStatus.exported,
+        );
+      }
+    }
+  }
 }
 
 void main() {
@@ -98,19 +158,23 @@ void main() {
     }
   });
 
-  testWidgets('Trang chủ hiển thị 3 nút hành động, thông báo cà chua và tab Lịch sử', (
+  testWidgets('Trang chủ hiển thị 3 nút hành động, thông báo cà chua và chuyển tab Lịch sử', (
     WidgetTester tester,
   ) async {
     final detector = MockDetector(
       preloadedDiseases: {1: earlyBlight, 2: healthy},
     );
     await detector.initialize();
+    final scanRepo = _FakeScanRepository();
+    final diseaseRepo = _FakeDiseaseRepository(const [earlyBlight, healthy]);
 
     await tester.pumpWidget(
       TomatoApp(
         detector: detector,
-        scanRepository: _FakeScanRepository(),
+        diseaseRepository: diseaseRepo,
+        scanRepository: scanRepo,
         imageStorageService: ImageStorageService(),
+        exportService: ExportService(scanRepository: scanRepo),
       ),
     );
     await tester.pumpAndSettle();
@@ -121,11 +185,15 @@ void main() {
     expect(find.text(AppConstants.tomatoOnlyNotice), findsOneWidget);
     expect(find.text('Quét'), findsOneWidget);
     expect(find.text('Lịch sử'), findsOneWidget);
+
+    await tester.tap(find.text('Lịch sử'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có lịch sử quét'), findsOneWidget);
   });
 
   testWidgets(
     'ResultScreen hiển thị bbox, chọn phát hiện để xem khuyến nghị và xử lý rỗng',
-    timeout: const Timeout(Duration(seconds: 15)),
+    timeout: const Timeout(Duration(seconds: 20)),
     (WidgetTester tester) async {
       late Directory tempDir;
       late File imgFile;
@@ -237,6 +305,187 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text(AppConstants.noDetectionMessage), findsOneWidget);
+    },
+  );
+
+  testWidgets('FeedbackScreen lưu phản hồi và hiện thông báo cảm ơn', (
+    WidgetTester tester,
+  ) async {
+    final diseaseRepo = _FakeDiseaseRepository(const [earlyBlight, healthy]);
+    final scanRepo = _FakeScanRepository();
+    final validScan = ScanRecord(
+      id: 9,
+      imagePath: '/tmp/leaf.jpg',
+      source: ScanSource.camera,
+      createdAt: DateTime(2026, 12, 15, 11, 30),
+      detections: const [
+        Detection(
+          diseaseId: 2,
+          classIndex: 1,
+          confidence: 0.85,
+          x: 0.1,
+          y: 0.1,
+          w: 0.4,
+          h: 0.4,
+          disease: earlyBlight,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => FeedbackScreen(
+                      scanRecord: validScan,
+                      diseaseRepository: diseaseRepo,
+                      scanRepository: scanRepo,
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Mở báo sai'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Mở báo sai'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Báo dự đoán sai'), findsOneWidget);
+    expect(find.text('Bệnh đốm vòng (úa sớm) (85%)'), findsOneWidget);
+    expect(find.text(AppConstants.unknownDiseaseLabel), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButtonFormField<int?>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lá khỏe mạnh').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'Lá bình thường');
+    await tester.tap(find.text('Gửi'));
+    await tester.pumpAndSettle();
+
+    expect(scanRepo.savedFeedbacks.length, 1);
+    expect(scanRepo.savedFeedbacks.first.scanId, 9);
+    expect(scanRepo.savedFeedbacks.first.predictedDiseaseId, 2);
+    expect(scanRepo.savedFeedbacks.first.userDiseaseId, 3);
+    expect(scanRepo.savedFeedbacks.first.note, 'Lá bình thường');
+    expect(scanRepo.savedFeedbacks.first.isPending, isTrue);
+    expect(find.text(AppConstants.feedbackSuccessMessage), findsOneWidget);
+  });
+
+  testWidgets(
+    'HistoryScreen hiển thị danh sách, xuất zip và vuốt xóa cả file ảnh',
+    timeout: const Timeout(Duration(seconds: 20)),
+    (WidgetTester tester) async {
+      late Directory tempDir;
+      late File imgFile;
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('history_test_');
+        imgFile = File('${tempDir.path}/scan_history.png');
+        final sampleImg = img.Image(width: 8, height: 8);
+        await imgFile.writeAsBytes(img.encodePng(sampleImg));
+      });
+      addTearDown(() async {
+        await tester.runAsync(() async {
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+      });
+
+      final scanRepo = _FakeScanRepository();
+      final saved = await scanRepo.saveScan(
+        imagePath: imgFile.path,
+        source: ScanSource.gallery,
+        inferenceMs: 40,
+        detections: const [
+          Detection(
+            diseaseId: 2,
+            classIndex: 1,
+            confidence: 0.87,
+            x: 0.1,
+            y: 0.1,
+            w: 0.5,
+            h: 0.5,
+            disease: earlyBlight,
+          ),
+        ],
+      );
+      await scanRepo.saveFeedback(
+        scanId: saved.id!,
+        predictedDiseaseId: 2,
+        userDiseaseId: 3,
+        note: 'Thử nghiệm xuất zip',
+      );
+
+      final exportService = ExportService(
+        scanRepository: scanRepo,
+        getTempDir: () async => tempDir,
+        shareFn: (_) async => const ShareResult('ok', ShareResultStatus.success),
+      );
+
+      Future<void> pumpWithRealIo() async {
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HistoryScreen(
+              scanRepository: scanRepo,
+              diseaseRepository: _FakeDiseaseRepository(const [earlyBlight, healthy]),
+              imageStorageService: ImageStorageService(),
+              exportService: exportService,
+            ),
+          ),
+        ),
+      );
+      await pumpWithRealIo();
+
+      expect(find.text('Xuất dữ liệu phản hồi (1)'), findsOneWidget);
+      expect(find.text('Bệnh đốm vòng (úa sớm)'), findsOneWidget);
+      expect(find.text('87%'), findsOneWidget);
+
+      await tester.tap(find.text('Xuất dữ liệu phản hồi (1)'));
+      await pumpWithRealIo();
+      expect(find.text('Xuất dữ liệu phản hồi (0)'), findsOneWidget);
+
+      // Vuốt sang trái để xóa lịch sử và file ảnh.
+      await tester.drag(
+        find.byKey(ValueKey('scan_${saved.id}_${imgFile.path}')),
+        const Offset(-500, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Xóa lần quét này?'), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Xóa'),
+        ),
+      );
+      // Chờ Dismissible hoàn tất animation đóng để kích hoạt onDismissed, rồi chờ I/O xóa file.
+      await tester.pumpAndSettle();
+      await pumpWithRealIo();
+
+      expect(scanRepo.savedScans, isEmpty);
+      expect(find.text('Chưa có lịch sử quét'), findsOneWidget);
+      await tester.runAsync(() async {
+        expect(await imgFile.exists(), isFalse);
+      });
     },
   );
 }

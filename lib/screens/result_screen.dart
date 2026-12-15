@@ -3,12 +3,16 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/constants.dart';
+import '../core/date_utils.dart';
+import '../data/disease_repository.dart';
+import '../data/scan_repository.dart';
 import '../models/detection.dart';
 import '../models/scan_record.dart';
 import '../services/image_storage_service.dart';
 import '../widgets/bbox_painter.dart';
 import '../widgets/disease_card.dart';
 import '../widgets/empty_state.dart';
+import 'feedback_screen.dart';
 
 /// Màn hình hiển thị kết quả nhận diện: ảnh kèm bbox, danh sách phát hiện và khuyến nghị.
 class ResultScreen extends StatefulWidget {
@@ -18,7 +22,10 @@ class ResultScreen extends StatefulWidget {
   /// Kích thước ảnh gốc nếu đã biết trước để tránh đọc lại từ đĩa.
   final Size? initialImageSize;
 
-  /// Tùy chọn điều hướng sang màn Báo sai (sẽ nối vào FeedbackScreen ở Bước 5).
+  final DiseaseRepository? diseaseRepository;
+  final ScanRepository? scanRepository;
+
+  /// Tùy chọn ghi đè điều hướng sang màn Báo sai (hữu ích khi test).
   final Future<void> Function(BuildContext context, ScanRecord scan)?
       onReportWrong;
 
@@ -26,6 +33,8 @@ class ResultScreen extends StatefulWidget {
     super.key,
     required this.scanRecord,
     this.initialImageSize,
+    this.diseaseRepository,
+    this.scanRepository,
     this.onReportWrong,
   });
 
@@ -94,10 +103,13 @@ class _ResultScreenState extends State<ResultScreen> {
       await widget.onReportWrong!(context, widget.scanRecord);
       return;
     }
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Chức năng Báo sai sẽ được kết nối ở Bước 5.'),
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => FeedbackScreen(
+          scanRecord: widget.scanRecord,
+          diseaseRepository: widget.diseaseRepository ?? DiseaseRepository(),
+          scanRepository: widget.scanRepository ?? ScanRepository(),
+        ),
       ),
     );
   }
@@ -292,10 +304,7 @@ class _ResultScreenState extends State<ResultScreen> {
   }
 
   Widget _buildMetaRow() {
-    final dt = widget.scanRecord.createdAt;
-    final formattedTime =
-        '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year} '
-        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    final formattedTime = formatDateTimeVi(widget.scanRecord.createdAt);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,

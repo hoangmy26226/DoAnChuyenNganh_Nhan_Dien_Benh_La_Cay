@@ -1,23 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/constants.dart';
+import 'data/disease_repository.dart';
 import 'data/scan_repository.dart';
+import 'screens/history_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/detector_service.dart';
+import 'services/export_service.dart';
 import 'services/image_storage_service.dart';
-import 'widgets/empty_state.dart';
 
 /// Widget gốc của ứng dụng với theme xanh lá và Bottom Navigation (Quét | Lịch sử).
 class TomatoApp extends StatefulWidget {
   final DetectorService detector;
+  final DiseaseRepository diseaseRepository;
   final ScanRepository scanRepository;
   final ImageStorageService imageStorageService;
+  final ExportService exportService;
 
   const TomatoApp({
     super.key,
     required this.detector,
+    required this.diseaseRepository,
     required this.scanRepository,
     required this.imageStorageService,
+    required this.exportService,
   });
 
   @override
@@ -26,6 +32,7 @@ class TomatoApp extends StatefulWidget {
 
 class _TomatoAppState extends State<TomatoApp> {
   int _currentTabIndex = 0;
+  int _historyRefreshToken = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -46,22 +53,37 @@ class _TomatoAppState extends State<TomatoApp> {
           backgroundColor: AppConstants.primaryGreen,
           foregroundColor: Colors.white,
         ),
-        body: _currentTabIndex == 0
-            ? HomeScreen(
-                detector: widget.detector,
-                scanRepository: widget.scanRepository,
-                imageStorageService: widget.imageStorageService,
-              )
-            : const EmptyState(
-                icon: Icons.history,
-                title: 'Màn Lịch sử đang được dựng ở Bước 5',
-                subtitle: 'Các lần quét ở Bước 4 đã được lưu tự động vào SQLite.',
-              ),
+        body: IndexedStack(
+          index: _currentTabIndex,
+          children: [
+            HomeScreen(
+              detector: widget.detector,
+              diseaseRepository: widget.diseaseRepository,
+              scanRepository: widget.scanRepository,
+              imageStorageService: widget.imageStorageService,
+              onScanSaved: () {
+                setState(() {
+                  _historyRefreshToken++;
+                });
+              },
+            ),
+            HistoryScreen(
+              scanRepository: widget.scanRepository,
+              diseaseRepository: widget.diseaseRepository,
+              imageStorageService: widget.imageStorageService,
+              exportService: widget.exportService,
+              refreshToken: _historyRefreshToken,
+            ),
+          ],
+        ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _currentTabIndex,
           onDestinationSelected: (index) {
             setState(() {
               _currentTabIndex = index;
+              if (index == 1) {
+                _historyRefreshToken++;
+              }
             });
           },
           destinations: const [
