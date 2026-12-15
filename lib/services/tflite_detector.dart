@@ -282,6 +282,7 @@ class TfliteDetector implements DetectorService {
       'imagePath': imageFile.path,
       'confidenceThreshold': AppConstants.confidenceThreshold,
       'iouThreshold': AppConstants.nmsIouThreshold,
+      'classAgnosticIouThreshold': AppConstants.classAgnosticNmsIouThreshold,
     });
 
     if (response['ok'] != true) {
@@ -469,6 +470,7 @@ class TfliteDetector implements DetectorService {
 
   /// Giải mã tensor đầu ra `[1, 14, 8400]` (index kênh `c` của ô `i` = `c * 8400 + i`),
   /// lọc confidence >= [confidenceThreshold], chạy NMS theo từng lớp với [iouThreshold],
+  /// sau đó chạy thêm lượt NMS không phân biệt lớp với [classAgnosticIouThreshold] (>= 0.5),
   /// đổi tọa độ về ảnh gốc và chuẩn hóa bbox `0..1`.
   static DecodedYoloOutput decodeOutputTensor(
     Float32List output, {
@@ -477,6 +479,7 @@ class TfliteDetector implements DetectorService {
     int anchors = numAnchors,
     double confidenceThreshold = AppConstants.confidenceThreshold,
     double iouThreshold = AppConstants.nmsIouThreshold,
+    double classAgnosticIouThreshold = AppConstants.classAgnosticNmsIouThreshold,
   }) {
     final channels = 4 + numClasses;
     final expectedLen = channels * anchors;
@@ -558,11 +561,19 @@ class TfliteDetector implements DetectorService {
           );
     }
 
-    final keptBoxes = <_BoxCandidate>[];
+    final classWiseKept = <_BoxCandidate>[];
     for (final entry in candidatesByClass.entries) {
-      keptBoxes.addAll(_nmsForSingleClass(entry.value, iouThreshold));
+      classWiseKept.addAll(
+        _runNms(entry.value, iouThreshold, suppressAtEqual: false),
+      );
     }
-    keptBoxes.sort((a, b) => b.confidence.compareTo(a.confidence));
+
+    // Lượt NMS không phân biệt lớp (IoU >= 0.5): hai hộp chồng nhau dù khác lớp chỉ giữ hộp điểm cao hơn.
+    final keptBoxes = _runNms(
+      classWiseKept,
+      classAgnosticIouThreshold,
+      suppressAtEqual: true,
+    );
 
     final origW = meta.originalWidth.toDouble();
     final origH = meta.originalHeight.toDouble();
@@ -634,12 +645,13 @@ class TfliteDetector implements DetectorService {
     return interArea / unionArea;
   }
 
-  /// Chạy Non-Maximum Suppression cho danh sách ứng viên cùng một lớp.
-  static List<_BoxCandidate> _nmsForSingleClass(
+  /// Chạy Non-Maximum Suppression cho danh sách ứng viên (dùng chung cho từng lớp và toàn cục).
+  static List<_BoxCandidate> _runNms(
     List<_BoxCandidate> boxes,
-    double iouThreshold,
-  ) {
-    if (boxes.length <= 1) return boxes;
+    double iouThreshold, {
+    required bool suppressAtEqual,
+  }) {
+    if (boxes.length <= 1) return List<_BoxCandidate>.from(boxes);
     final sorted = List<_BoxCandidate>.from(boxes)
       ..sort((a, b) => b.confidence.compareTo(a.confidence));
 
@@ -664,7 +676,9 @@ class TfliteDetector implements DetectorService {
           other.x2,
           other.y2,
         );
-        if (iou > iouThreshold) {
+        final shouldSuppress =
+            suppressAtEqual ? iou >= iouThreshold : iou > iouThreshold;
+        if (shouldSuppress) {
           suppressed[j] = true;
         }
       }
@@ -714,6 +728,9 @@ void _tfliteWorkerEntryPoint(SendPort mainSendPort) {
         final imagePath = message['imagePath'] as String;
         final confThreshold = (message['confidenceThreshold'] as num).toDouble();
         final iouThreshold = (message['iouThreshold'] as num).toDouble();
+        final classAgnosticIouThreshold =
+            (message['classAgnosticIouThreshold'] as num?)?.toDouble() ??
+            AppConstants.classAgnosticNmsIouThreshold;
 
         final bytes = File(imagePath).readAsBytesSync();
         if (bytes.isEmpty) {
@@ -745,6 +762,7 @@ void _tfliteWorkerEntryPoint(SendPort mainSendPort) {
           meta: preprocessed.meta,
           confidenceThreshold: confThreshold,
           iouThreshold: iouThreshold,
+          classAgnosticIouThreshold: classAgnosticIouThreshold,
         );
 
         mainSendPort.send({

@@ -54,10 +54,10 @@ void main() {
     expect(pre.tensor[2 * plane + midIdx], closeTo(0.0, 1e-4));
   });
 
-  test('Giải mã [1, 14, 8400] (normalized 0..1) + NMS theo lớp: 2 hộp chồng nhau cùng lớp chỉ giữ 1 hộp điểm cao hơn', () {
+  test('Giải mã [1, 14, 8400] + NMS từng lớp (0.45) + NMS không phân biệt lớp (0.5)', () {
     final output = Float32List(14 * TfliteDetector.numAnchors);
 
-    // 2 hộp chồng nhau mạnh (IoU > 0.45) cùng lớp 1 (Early Blight), tọa độ chuẩn hóa 0..1 trên khung 640x640.
+    // 2 hộp chồng nhau mạnh (IoU > 0.45) cùng lớp 1 (Early Blight) -> giữ hộp 0.91.
     _putAnchor(
       output,
       10,
@@ -79,7 +79,7 @@ void main() {
       score: 0.91,
     );
 
-    // 1 hộp chồng vị trí nhưng KHÁC lớp (class 2 - Healthy) -> phải được giữ riêng.
+    // 1 hộp chồng nhau mạnh (IoU >= 0.5) NHƯNG KHÁC lớp (class 2 - Healthy) -> bị NMS không phân biệt lớp loại.
     _putAnchor(
       output,
       40,
@@ -91,7 +91,7 @@ void main() {
       score: 0.65,
     );
 
-    // 1 hộp cùng lớp 1 nhưng không chồng (xa hẳn) -> phải được giữ.
+    // 1 hộp xa hẳn KHÁC lớp (class 7 - Septoria) -> vẫn được giữ cùng hộp class 1.
     _putAnchor(
       output,
       100,
@@ -99,7 +99,7 @@ void main() {
       cy: 220 / 640,
       w: 80 / 640,
       h: 80 / 640,
-      classIndex: 1,
+      classIndex: 7,
       score: 0.55,
     );
 
@@ -128,14 +128,12 @@ void main() {
     final decoded = TfliteDetector.decodeOutputTensor(output, meta: meta);
     expect(decoded.stats.hasOutOfRangeCoords, isFalse);
 
-    // Tổng giữ lại 3 hộp: class 1 (0.91), class 2 (0.65), class 1 xa (0.55).
-    expect(decoded.detections.length, 3);
+    // Hai hộp chồng nhau khác lớp chỉ giữ 1 (class 1, 0.91); hai hộp xa nhau khác lớp giữ cả hai (class 1 & class 7).
+    expect(decoded.detections.length, 2);
     expect(decoded.detections[0].classIndex, 1);
     expect(decoded.detections[0].confidence, closeTo(0.91, 1e-5));
-    expect(decoded.detections[1].classIndex, 2);
-    expect(decoded.detections[1].confidence, closeTo(0.65, 1e-5));
-    expect(decoded.detections[2].classIndex, 1);
-    expect(decoded.detections[2].confidence, closeTo(0.55, 1e-5));
+    expect(decoded.detections[1].classIndex, 7);
+    expect(decoded.detections[1].confidence, closeTo(0.55, 1e-5));
 
     // Kiểm tra quy đổi tọa độ hộp 1 (cx=330, cy=325, w=200, h=200):
     // x1=230, y1=225, x2=430, y2=425 -> trừ padTop=160, chia 0.8 ->

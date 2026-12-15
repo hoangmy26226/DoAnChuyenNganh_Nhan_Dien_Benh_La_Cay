@@ -23,8 +23,11 @@ class AppConstants {
   /// Ngưỡng độ tin cậy tối thiểu để hiển thị khung phát hiện (SPEC mục 2).
   static const double confidenceThreshold = 0.4;
 
-  /// Ngưỡng IoU cho Non-Maximum Suppression nếu model xuất định dạng cổ điển.
+  /// Ngưỡng IoU cho Non-Maximum Suppression từng lớp.
   static const double nmsIouThreshold = 0.45;
+
+  /// Ngưỡng IoU cho lượt NMS không phân biệt lớp sau NMS từng lớp.
+  static const double classAgnosticNmsIouThreshold = 0.5;
 
   /// Kích thước ảnh đầu vào vuông (640x640) của model YOLO26n.
   static const int modelInputSize = 640;
