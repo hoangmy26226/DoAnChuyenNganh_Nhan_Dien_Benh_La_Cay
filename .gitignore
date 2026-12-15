@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Build & heavy intermediate model files (keep models/best.pt and assets/models/best.tflite)
+build/
+*.apk
+*.aab
+*.onnx
+/assets/models/*.pt
