@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
@@ -19,6 +20,11 @@ const bool kUseMockDetector = false;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Khóa ứng dụng ở hướng dọc để đồng bộ hướng hiển thị và tọa độ bbox camera thời gian thực.
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+  ]);
 
   // Khởi tạo SQLite và nạp danh mục 10 bệnh từ assets/diseases.json (nếu mở lần đầu).
   await DatabaseHelper.instance.database;
