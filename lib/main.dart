@@ -3,34 +3,26 @@ import 'package:material_ui/material_ui.dart';
 import 'core/constants.dart';
 import 'data/database_helper.dart';
 import 'data/disease_repository.dart';
-import 'data/scan_repository.dart';
 import 'models/disease.dart';
+import 'services/mock_detector.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Khởi tạo SQLite và seed 10 bệnh từ assets/diseases.json trong lần mở đầu tiên.
+  // Khởi tạo SQLite và nạp danh mục bệnh trước khi chạy app.
   await DatabaseHelper.instance.database;
-
-  // Log kiểm tra Bước 2: xác nhận bảng diseases có đủ 10 bệnh và truy vấn repository.
   final diseases = await DiseaseRepository().getAllDiseases();
-  debugPrint('[DB CHECK] Tong so benh trong SQLite: ${diseases.length}');
-  for (final disease in diseases) {
-    debugPrint(
-      '[DB CHECK] class=${disease.classIndex} | ${disease.labelEn} -> ${disease.nameVi}',
-    );
-  }
-  final scanRepo = ScanRepository();
-  final scans = await scanRepo.getAllScans();
-  final pendingFeedbacks = await scanRepo.countPendingFeedbacks();
+
+  final detector = MockDetector();
+  await detector.initialize();
   debugPrint(
-    '[DB CHECK] scans=${scans.length}, pendingFeedbacks=$pendingFeedbacks',
+    '[STEP 3 CHECK] MockDetector initialized=${detector.isInitialized}, diseases=${diseases.length}',
   );
 
   runApp(TomatoApp(initialDiseases: diseases));
 }
 
-/// Ứng dụng nền tảng ở Bước 2 để kiểm tra khởi tạo SQLite, seed dữ liệu và repository.
+/// Ứng dụng tạm ở Bước 3 trước khi dựng luồng màn hình chính ở Bước 4.
 class TomatoApp extends StatelessWidget {
   final List<Disease>? initialDiseases;
 
@@ -47,52 +39,15 @@ class TomatoApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: _Step2DbCheckScreen(initialDiseases: initialDiseases),
+      home: _Step3CheckScreen(diseases: initialDiseases ?? const []),
     );
   }
 }
 
-class _Step2DbCheckScreen extends StatefulWidget {
-  final List<Disease>? initialDiseases;
+class _Step3CheckScreen extends StatelessWidget {
+  final List<Disease> diseases;
 
-  const _Step2DbCheckScreen({this.initialDiseases});
-
-  @override
-  State<_Step2DbCheckScreen> createState() => _Step2DbCheckScreenState();
-}
-
-class _Step2DbCheckScreenState extends State<_Step2DbCheckScreen> {
-  List<Disease> _diseases = const [];
-  bool _loading = true;
-  String? _errorMessage;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.initialDiseases != null) {
-      _diseases = widget.initialDiseases!;
-      _loading = false;
-    } else {
-      _loadFromDb();
-    }
-  }
-
-  Future<void> _loadFromDb() async {
-    try {
-      final list = await DiseaseRepository().getAllDiseases();
-      if (!mounted) return;
-      setState(() {
-        _diseases = list;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _errorMessage = 'Lỗi truy vấn SQLite: $e';
-        _loading = false;
-      });
-    }
-  }
+  const _Step3CheckScreen({required this.diseases});
 
   @override
   Widget build(BuildContext context) {
@@ -101,62 +56,35 @@ class _Step2DbCheckScreenState extends State<_Step2DbCheckScreen> {
         title: const Text(AppConstants.appName),
         backgroundColor: Theme.of(context).colorScheme.primaryContainer,
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _errorMessage != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(_errorMessage!, textAlign: TextAlign.center),
-                  ),
-                )
-              : Column(
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      color: AppConstants.lightGreenSurface,
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Bước 2 sẵn sàng: SQLite đã nạp ${_diseases.length} lớp bệnh',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: AppConstants.primaryGreen,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            AppConstants.tomatoOnlyNotice,
-                            style: TextStyle(color: Colors.black54),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView.separated(
-                        itemCount: _diseases.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final item = _diseases[index];
-                          return ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: item.isHealthy
-                                  ? AppConstants.healthyBoxColor
-                                  : AppConstants.diseaseBoxColor,
-                              foregroundColor: Colors.white,
-                              child: Text('${item.classIndex}'),
-                            ),
-                            title: Text(item.nameVi),
-                            subtitle: Text(item.labelEn),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.eco,
+                size: 56,
+                color: AppConstants.primaryGreen,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Bước 3 sẵn sàng: MockDetector & ${diseases.length} lớp bệnh',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
                 ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                AppConstants.tomatoOnlyNotice,
+                style: TextStyle(color: Colors.black54),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

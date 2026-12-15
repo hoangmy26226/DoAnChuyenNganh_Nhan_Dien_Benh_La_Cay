@@ -100,7 +100,7 @@ void main() {
     expect(parsedFeedback.userDiseaseId, isNull);
   });
 
-  testWidgets('Màn hình Bước 2 hiển thị danh sách bệnh từ initialDiseases', (
+  testWidgets('Màn hình Bước 3 hiển thị trạng thái MockDetector và bệnh', (
     WidgetTester tester,
   ) async {
     const sampleDiseases = [
@@ -115,17 +115,6 @@ void main() {
         treatment: 'Ngắt bỏ',
         prevention: 'Luân canh',
       ),
-      Disease(
-        id: 3,
-        classIndex: 2,
-        labelEn: 'Healthy',
-        nameVi: 'Lá khỏe mạnh',
-        plant: 'Cà chua',
-        isHealthy: true,
-        symptoms: 'Lá xanh đều',
-        treatment: 'Không cần xử lý',
-        prevention: 'Kiểm tra định kỳ',
-      ),
     ];
 
     await tester.pumpWidget(const TomatoApp(initialDiseases: sampleDiseases));
@@ -134,10 +123,8 @@ void main() {
     expect(find.text(AppConstants.appName), findsOneWidget);
     expect(find.text(AppConstants.tomatoOnlyNotice), findsOneWidget);
     expect(
-      find.text('Bước 2 sẵn sàng: SQLite đã nạp 2 lớp bệnh'),
+      find.text('Bước 3 sẵn sàng: MockDetector & 1 lớp bệnh'),
       findsOneWidget,
     );
-    expect(find.text('Bệnh đốm vi khuẩn'), findsOneWidget);
-    expect(find.text('Lá khỏe mạnh'), findsOneWidget);
   });
 }
